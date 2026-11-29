@@ -112,6 +112,27 @@ Real measurements from this repository (Actions, ubuntu-latest):
   `INJECT_FAILURE=1`, so the shipping gate is green while AC2 stays reproducible.
 * **Postgres is tmpfs-backed** in the CI stack: faster and guaranteed disposable.
 
+## 复现「必需检查」拦截（AC2）
+
+`evidence/` 下的三份 API 原始导出是这一步的可核对底稿，任何人 clone 后都能据此重建：
+
+| 文件 | 来源端点 | 用途 |
+|---|---|---|
+| `evidence/api_ruleset_28216003.json` | `GET /repos/{owner}/{repo}/rulesets/28216003` | 规则集 `main` 全文：`target=branch`、`conditions.ref_name.include=[refs/heads/main]`、`rules=[non_fast_forward, required_status_checks(context=e2e-gate)]`、`bypass_actors=[]` |
+| `evidence/api_pull3.json` | `GET /repos/{owner}/{repo}/pulls/3` | PR #3 的 `mergeable` / `mergeable_state` / head SHA 原文 |
+| `evidence/api_checkruns.json` | `GET /repos/{owner}/{repo}/commits/{sha}/check-runs` | PR #3 head 上 `e2e-gate` 的 `conclusion=failure` 原文 |
+
+重建规则集（需要带仓库管理权限的 token）：
+
+```bash
+GITHUB_TOKEN=<token> ./scripts/setup_ruleset.sh jack-chen-08/e2e-ci-pipeline-smoke-contract
+```
+
+脚本读 `evidence/api_ruleset_28216003.json`，剥掉创建端点不接受的只读字段（`id` / `node_id` /
+`created_at` / `updated_at` / `_links` / `source_type` / `source`）后 POST 到 `/rulesets`，
+规则集生效后推送到 `main` 会被服务端拒绝（`GH013: Required status check "e2e-gate" is expected.`，
+原文见 `evidence/ac2_gh013_merge_blocked.txt`）。
+
 ## 演示分支
 
 本分支仅用于在 PR 上跑一次 e2e-gate（验收标准 1 的截图），合并与否不影响交付。
